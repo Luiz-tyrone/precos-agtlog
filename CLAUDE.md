@@ -38,6 +38,7 @@ Memória do projeto para as próximas sessões. Atualizado em 18/11/2026.
 - Link do posto: `postos.maps_url`; sem ele, link de busca do Google Maps com nome + cidade.
 - Rota sem caminho salvo (criada pelo SQL) calcula o caminho sozinha ao ser aberta no painel. O OSRM e o Supabase não respondem do ambiente de nuvem do Claude: para testar, use o Playwright com o OSRM simulado.
 - Posto sem preço aprovado não entra na rota. Se tiver preço aguardando mais barato que os aprovados da rota, a tela avisa o gestor para falar com o gerente.
+- Google Maps (desde 01/12): Edge Function `google-maps` com o segredo `GOOGLE_MAPS_API_KEY` (conta pessoal do usuário, para teste). Localiza postos (posição exata e link) e calcula o caminho da rota; sem a chave, a tela cai no OSRM.
 - Detalhes no `supabase/LEIA-ME.md`.
 
 ## Perfis de usuário (tabela `usuarios_permissoes`: user_id, perfil, ativo)

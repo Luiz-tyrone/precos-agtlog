@@ -34,7 +34,14 @@ function retaEntre(paradas){ // sem OSRM: linhas retas entre as cidades, com pon
  const out=[];for(let i=0;i<paradas.length-1;i++){const a=[paradas[i].lat,paradas[i].lng],b=[paradas[i+1].lat,paradas[i+1].lng],n=Math.max(1,Math.ceil(km(a,b)/KM_PONTOS));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}
  const z=paradas[paradas.length-1];out.push([z.lat,z.lng]);return out.map(p=>p.map(v=>Math.round(v*1e5)/1e5))}
 function comprimento(g){let s=0;for(let i=1;i<g.length;i++)s+=km(g[i-1],g[i]);return s}
+async function caminhoGoogle(paradas){
+ const {data,error}=await sb.functions.invoke("google-maps",{body:{acao:"caminho",paradas:paradas.map(p=>({lat:p.lat,lng:p.lng}))}});
+ if(error||data?.erro||!data?.coords?.length)throw new Error(data?.erro||error?.message||"sem caminho");
+ return {geometria:reamostrar(data.coords),distancia_km:Math.round((data.distancia_m||0)/1000)||null,fonte_caminho:"google"};
+}
 async function calcularCaminho(paradas){
+ try{const c=await caminhoGoogle(paradas);if(!c.distancia_km)c.distancia_km=Math.round(comprimento(c.geometria));return c}
+ catch(e){console.warn("Google Maps indisponível, usando OSRM",e)}
  const pts=paradas.map(p=>`${p.lng},${p.lat}`).join(";");
  try{
   const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
@@ -291,6 +298,55 @@ $("reExcluir").onclick=async()=>{
  ROTA_SEL=null;$("dlgRota").close();await rotasCarregar();
 };
 $("rotaNova").onclick=()=>rotaEditor(null);
+
+/* ---------- localizar postos no Google ---------- */
+let G_RES=new Map(),G_BUSCANDO=false;
+const gLista=()=>A.filter(d=>d.ativo!==false&&($("gTodos").checked||!d.maps_url)).sort((a,b)=>(a.latitude==null?0:1)-(b.latitude==null?0:1)||String(a.uf).localeCompare(String(b.uf))||a.nome.localeCompare(b.nome));
+function gDesenhar(){
+ const L=gLista();
+ $("gLista").innerHTML=L.length?L.map(d=>{const r=G_RES.get(d.id);let col='<span class="old">—</span>';
+  if(r?.carregando)col='<span class="old">Buscando…</span>';else if(r?.erro)col=`<span class="erro">${esc(r.erro)}</span>`;
+  else if(r&&!r.lugares.length)col='<span class="av">Não achou. Cole o link do Maps em Postos → Editar.</span>';
+  else if(r)col=`<select data-gsel="${d.id}" aria-label="Resultado para ${esc(d.nome)}">${r.lugares.map((l,i)=>`<option value="${i}" ${i===r.sel?"selected":""}>${esc(l.nome)} · ${esc(l.endereco)}${l.posto?"":" (não é posto?)"}${l.dist!=null?` · ${l.dist} km da cidade`:""}</option>`).join("")}</select>${r.lugares[r.sel]?.maps_url?`<br><a href="${esc(r.lugares[r.sel].maps_url)}" target="_blank" rel="noopener">ver no Maps</a>`:""}`;
+  return `<tr><td><input type="checkbox" data-gok="${d.id}" ${r?.ok?"checked":""} ${r?.lugares?.length?"":"disabled"} aria-label="Usar resultado para ${esc(d.nome)}"></td><td><b>${esc(d.nome)}</b><br><span class="old">${esc(d.cidade||"sem cidade")}${d.uf?" - "+esc(d.uf):""}${d.latitude==null?' · <span class="av">sem posição</span>':""}${d.maps_url?" · já tem link":""}</span></td><td>${col}</td></tr>`}).join(""):'<tr><td colspan="3" class="old" style="padding:16px;text-align:center">Todos os postos já têm link do Maps.</td></tr>';
+ document.querySelectorAll("[data-gok]").forEach(c=>c.onchange=()=>{const r=G_RES.get(c.dataset.gok);if(r)r.ok=c.checked;gBotoes()});
+ document.querySelectorAll("[data-gsel]").forEach(c=>c.onchange=()=>{const r=G_RES.get(c.dataset.gsel);r.sel=+c.value;r.ok=true;gDesenhar()});
+ gBotoes();
+}
+function gBotoes(){const n=[...G_RES.values()].filter(r=>r.ok&&r.lugares?.[r.sel]).length;$("gSalvar").hidden=!n;$("gSalvar").textContent=`Salvar ${n} marcado${n===1?"":"s"}`;$("gBuscar").disabled=G_BUSCANDO}
+$("rotaGoogle").onclick=()=>{$("gE").textContent="";gDesenhar();$("dlgGoogle").showModal()};
+$("gTodos").onchange=gDesenhar;
+$("gNo").onclick=()=>$("dlgGoogle").close();
+$("gBuscar").onclick=async()=>{
+ const L=gLista().filter(d=>!G_RES.get(d.id)?.lugares);if(!L.length)return;
+ if(L.length>20&&!confirm(`Buscar ${L.length} postos no Google?\n\nCada busca conta 1 na cota grátis de 5.000 por mês.`))return;
+ G_BUSCANDO=true;$("gE").textContent="";
+ for(const d of L){
+  if(!$("dlgGoogle").open)break;
+  G_RES.set(d.id,{carregando:true});gDesenhar();
+  const {data,error}=await sb.functions.invoke("google-maps",{body:{acao:"buscar_posto",nome:d.nome,cidade:d.cidade,uf:d.uf,lat:d.latitude,lng:d.longitude}});
+  let msg=data?.erro||null;if(error&&!msg){msg=error.message;try{const b=await error.context?.json?.();if(b?.erro)msg=b.erro}catch(e){}}
+  if(msg){G_RES.delete(d.id);$("gE").textContent=msg;break}
+  const lugares=(data.lugares||[]).map(l=>({...l,dist:d.latitude!=null?Math.round(km([d.latitude,d.longitude],[l.lat,l.lng])):null}));
+  // marca sozinho quando é posto de combustível e fica perto da cidade do cadastro
+  const sel=Math.max(0,lugares.findIndex(l=>l.posto&&(l.dist==null||l.dist<=40)));
+  const l=lugares[sel],ok=!!l&&l.posto&&(l.dist==null||l.dist<=40)&&d.latitude!=null;
+  G_RES.set(d.id,{lugares,sel,ok});gDesenhar();
+ }
+ G_BUSCANDO=false;gDesenhar();
+};
+$("gSalvar").onclick=async()=>{
+ const b=$("gSalvar"),itens=[...G_RES.entries()].filter(([,r])=>r.ok&&r.lugares?.[r.sel]);if(!itens.length)return;
+ b.disabled=true;let ok=0,erros=[];
+ for(const [id,r] of itens){const l=r.lugares[r.sel];
+  const {error}=await sb.from("postos").update({maps_url:l.maps_url,latitude:l.lat,longitude:l.lng,local_fonte:"manual"}).eq("id",id);
+  if(error)erros.push(error.message);else{ok++;G_RES.delete(id)}}
+ b.disabled=false;
+ $("gE").textContent=erros.length?`${ok} salvos, ${erros.length} com erro: ${erros[0]}`:"";
+ if(typeof carregar==="function")await carregar();
+ gDesenhar();if(!erros.length&&ok)$("gE").innerHTML=`<span class="cfa-ok">✓ ${ok} posto${ok===1?"":"s"} com posição e link do Google.</span>`;
+ await rotasCarregar();
+};
 
 // lê a posição de um link do Google Maps ou de um texto "lat, lng"
 window.coordsDeTexto=function(t){

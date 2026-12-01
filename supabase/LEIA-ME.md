@@ -66,6 +66,13 @@ estava instável), por isso ela não aparece em `list_migrations`.
   preço aguardando aprovação, e devolve os postos escolhidos com justificativa e alertas. A função
   confere a resposta (postos válidos, obrigatórios, limite de km). Precisa do segredo
   `ANTHROPIC_API_KEY` em Edge Functions → Secrets.
+- **Google Maps:** Edge Function `google-maps` (só admin e gerente; segredo `GOOGLE_MAPS_API_KEY`, da conta
+  pessoal do Luiz por enquanto, restrita a Places API (New) e Routes API).
+  - `buscar_posto`: Text Search (Pro, 5.000 grátis/mês). A tela "📍 Localizar postos no Google" (aba Rotas)
+    mostra o resultado, marca sozinho o que é posto a até 40 km da cidade do cadastro, e o gestor salva.
+    Salvar grava só `maps_url`, `latitude`, `longitude` e `local_fonte = 'manual'` do posto.
+  - `caminho`: Compute Routes (Essentials, 10.000 grátis/mês). O caminho da rota tenta o Google primeiro
+    (`fonte_caminho = 'google'`), depois o OSRM, depois a linha reta.
 
 Situação em 01/12/2026, depois de aplicar: 5.571 cidades; 86 de 113 postos com posição. Os 27 sem
 posição têm a cidade escrita de um jeito que não bate com o IBGE (ex.: "Jaboatão Dos Guarapes",

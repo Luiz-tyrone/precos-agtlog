@@ -368,7 +368,7 @@ aside button.restrito-perfil .nav-icon:after{content:"🔒";position:absolute;ri
 .ro-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}.ro-grid h3{margin:6px 0 4px}
 .ro-tab td,.ro-tab th{padding:8px 9px;vertical-align:top}.ro-tab tr.ro-on td{background:var(--green-bg)}
 #rotaMsg{width:100%;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;margin-top:8px;resize:vertical}
-.ro-dlg{max-width:640px}
+.ro-dlg{max-width:640px}.ro-gdlg{max-width:860px;width:calc(100% - 32px)}.ro-gdlg td{font-size:13px}.ro-gdlg select{width:100%;max-width:420px}
 .ro-paradas{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
 .ro-paradas li{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:10px;padding:6px 8px}
 .ro-paradas li>span:nth-child(2){flex:1}.ro-paradas .btn{padding:4px 9px}
@@ -623,7 +623,7 @@ aside button.restrito-perfil .nav-icon:after{content:"🔒";position:absolute;ri
     <section id="v-rotas" hidden>
       <div class="section-head">
         <div><div class="eyebrow">Logística</div><h1>Rotas e abastecimento</h1><p>Cadastre as rotas fixas. O sistema acha os postos no caminho, escolhe os mais baratos (só preço aprovado) sem passar do limite de km entre abastecimentos e monta a mensagem para o motorista.</p></div>
-        <button class="btn" id="rotaNova">+ Nova rota</button>
+        <div class="ro-acoes"><button class="btn sm secondary" id="rotaGoogle">📍 Localizar postos no Google</button><button class="btn" id="rotaNova">+ Nova rota</button></div>
       </div>
       <p class="erro" id="rotaErr" role="alert"></p>
       <div class="nota ro-alerta" id="rotaSemLocal" hidden></div>
@@ -670,6 +670,15 @@ aside button.restrito-perfil .nav-icon:after{content:"🔒";position:absolute;ri
   <input id="reObs" style="width:100%" autocomplete="off">
   <p class="erro" id="reE" role="alert"></p>
   <div class="bar" style="margin:14px 0 0"><button class="btn" id="reOk">Salvar</button><button class="btn sm secondary" id="reNo">Cancelar</button><button class="btn sm secondary ro-excluir" id="reExcluir">Tirar da lista</button></div>
+</dialog>
+
+<dialog id="dlgGoogle" class="ro-dlg ro-gdlg">
+  <h3 style="margin-top:0">Localizar postos no Google</h3>
+  <p class="old" style="margin-top:0">O Google procura cada posto pelo nome e pela cidade. Confira o resultado e deixe marcado só o que estiver certo. Ao salvar, o posto ganha a posição exata e o link do Maps, que vai na mensagem da rota. Preços e outros dados do posto não mudam.</p>
+  <label class="ck"><input type="checkbox" id="gTodos"> Incluir também os postos que já têm link do Maps</label>
+  <div class="scroll" style="max-height:52vh"><table class="ro-tab"><thead><tr><th></th><th>Posto no sistema</th><th>Encontrado no Google</th></tr></thead><tbody id="gLista"></tbody></table></div>
+  <p class="erro" id="gE" role="alert"></p>
+  <div class="bar" style="margin:14px 0 0"><button class="btn" id="gBuscar">Buscar no Google</button><button class="btn" id="gSalvar" hidden>Salvar marcados</button><button class="btn sm secondary" id="gNo">Fechar</button></div>
 </dialog>
 
 <dialog id="dlgAuthz" class="authz-dialog">
