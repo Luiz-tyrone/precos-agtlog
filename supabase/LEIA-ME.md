@@ -56,6 +56,11 @@ estava instável), por isso ela não aparece em `list_migrations`.
   primeira vez que alguém a abre na aba Rotas.
 - A escolha dos postos é feita na tela (`rotas.js`): candidatos a até `desvio_km` da estrada, com
   preço aprovado recente, e a combinação que minimiza preço × km sem passar de `km_max`.
+  Posto sem preço aprovado fica fora (regra do usuário, 01/12), salvo se for obrigatório da rota.
+- Aviso de preço aguardando: a tela lê `precos` com `status = 'aguardando'` (o mais recente de cada
+  posto/produto). Se um posto a até `desvio_km` da estrada tem preço aguardando mais barato que o
+  posto aprovado mais caro escolhido na rota (e mais barato que o aprovado dele, se tiver), aparece um
+  aviso com o botão "Copiar aviso para o gerente".
 - **IA:** Edge Function `rotas-ia` (Claude Haiku 5.5, só admin e gerente, com o token do usuário).
   Recebe os candidatos, busca no banco o último preço aprovado, a faixa dos últimos 30 dias e o
   preço aguardando aprovação, e devolve os postos escolhidos com justificativa e alertas. A função
@@ -68,7 +73,7 @@ posição têm a cidade escrita de um jeito que não bate com o IBGE (ex.: "Jabo
 
 Rota de teste criada direto no banco em 01/12/2026 (id `8b628496-ff58-4190-bc95-572c4ee4fde3`), a partir
 do exemplo do usuário: Piracanjuba → Bela Vista de Goiás → Uruaçu → Floriano → Teresina → Picos, S-10,
-`km_max` 1000 (provisório), Posto Agt Log (Uruaçu) como obrigatório.
+`km_max` 1200 (autonomia indicada na análise das rotas dos gestores), Posto Agt Log (Uruaçu) como obrigatório.
 
 ## Aprovação de preços (perfil Gerente)
 

@@ -37,6 +37,7 @@ Memória do projeto para as próximas sessões. Atualizado em 18/11/2026.
 - Mensagem no formato do usuário: `ROTA - NOME`, link, `ABASTECIMENTO ⛽👇🏽`, `N ABASTECIMENTO: CIDADE - UF ( POSTO - link )`.
 - Link do posto: `postos.maps_url`; sem ele, link de busca do Google Maps com nome + cidade.
 - Rota sem caminho salvo (criada pelo SQL) calcula o caminho sozinha ao ser aberta no painel. O OSRM e o Supabase não respondem do ambiente de nuvem do Claude: para testar, use o Playwright com o OSRM simulado.
+- Posto sem preço aprovado não entra na rota. Se tiver preço aguardando mais barato que os aprovados da rota, a tela avisa o gestor para falar com o gerente.
 - Detalhes no `supabase/LEIA-ME.md`.
 
 ## Perfis de usuário (tabela `usuarios_permissoes`: user_id, perfil, ativo)

@@ -14,7 +14,7 @@
    ===================================================================== */
 (function(){
 "use strict";
-let ROTAS=[],ROTA_SEL=null,ROTA_CAND=[],ROTA_MARC=new Set(),ED=null,MUN_CACHE=new Map(),ROTA_IA=null;
+let PEND=new Map(),ROTAS=[],ROTA_SEL=null,ROTA_CAND=[],ROTA_MARC=new Set(),ED=null,MUN_CACHE=new Map(),ROTA_IA=null;
 const OSRM="https://router.project-osrm.org/route/v1/driving/";
 const KM_PONTOS=2; // um ponto do caminho a cada ~2 km
 const semAc=s=>String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
@@ -85,6 +85,33 @@ function sugerir(r,cands){
  return sel;
 }
 
+/* ---------- preço aguardando aprovação mais barato ----------
+   Posto sem preço aprovado não entra na rota. Mas se um posto no caminho tem preço AGUARDANDO
+   aprovação mais barato que algum posto aprovado escolhido, o gestor vê um aviso para levar
+   ao gerente. */
+function avisosPendentes(r,sel){
+ const g=r.geometria||[];if(g.length<2)return [];
+ const acum=[0];for(let i=1;i<g.length;i++)acum.push(acum[i-1]+km(g[i-1],g[i]));
+ const escala=r.distancia_km&&acum[acum.length-1]?r.distancia_km/acum[acum.length-1]:1;
+ const precos=sel.filter(c=>c.preco!=null).map(c=>c.preco),teto=precos.length?Math.max(...precos):Infinity;
+ const out=[];
+ D.forEach(d=>{
+  if(d.latitude==null||d.longitude==null||!vende(d,r.produto))return;
+  const pe=PEND.get(d.id+"|"+r.produto);if(!pe||!(pe.valor<teto))return;
+  const ap=precoInfo(d,r.produto);if(ap&&pe.valor>=ap.valor)return; // só avisa se o novo preço for mais barato que o aprovado dele
+  const pj=projetar([d.latitude,d.longitude],g,acum);if(pj.d>r.desvio_km)return;
+  out.push({d,km:Math.round(pj.km*escala),valor:pe.valor,em:pe.em,aprovado:ap?ap.valor:null});
+ });
+ return out.sort((a,b)=>a.valor-b.valor);
+}
+function textoAvisoGerente(r,avs,sel){
+ const ref=sel.filter(c=>c.preco!=null);
+ let t=`Preço aguardando aprovação mais barato na rota ${up(r.nome)} (${NM[r.produto]}):\n`;
+ avs.forEach(a=>{t+=`\n• ${a.d.nome} (${a.d.cidade||""}${a.d.uf?" - "+a.d.uf:""}): R$ ${f(a.valor)}, enviado em ${fmtSP(a.em)}${a.aprovado!=null?` (aprovado hoje: R$ ${f(a.aprovado)})`:" (ainda sem preço aprovado)"}`});
+ if(ref.length)t+=`\n\nPostos aprovados usados na rota: ${ref.map(c=>`${c.d.nome} R$ ${f(c.preco)}`).join("; ")}.`;
+ return t+"\n\nSe aprovar, o posto pode entrar na rota.";
+}
+
 /* ---------- mensagem ---------- */
 const linkRota=r=>r.maps_url||("https://www.google.com/maps/dir/"+(r.paradas||[]).map(p=>encodeURIComponent(`${p.nome}, ${p.uf}`)).join("/"));
 function linkPosto(d){
@@ -100,7 +127,9 @@ function mensagem(r,sel,comPreco){
 
 /* ---------- carregar / desenhar ---------- */
 async function rotasCarregar(){
- const {data,error}=await sb.from("rotas").select("*").eq("ativo",true).order("nome");
+ const [{data,error},pd]=await Promise.all([sb.from("rotas").select("*").eq("ativo",true).order("nome"),
+  sb.from("precos").select("posto_id,produto,valor,enviado_em").eq("status","aguardando").order("enviado_em",{ascending:false}).limit(2000)]);
+ PEND=new Map();(pd?.data||[]).forEach(p=>{const k=p.posto_id+"|"+p.produto;if(!PEND.has(k))PEND.set(k,{valor:Number(p.valor),em:p.enviado_em})}); // o mais recente de cada posto/produto
  if(error){$("rotaErr").textContent="Não foi possível carregar as rotas: "+error.message;ROTAS=[];}else{$("rotaErr").textContent="";ROTAS=data||[];}
  const semLocal=D.filter(d=>d.latitude==null||d.longitude==null);
  $("rotaSemLocal").hidden=!semLocal.length;
@@ -126,6 +155,7 @@ function rotaDetalhe(novaSugestao){
  const fim=(r.distancia_km||0)-prev;if(fim>r.km_max)longo++;
  sel.forEach((c,i)=>{const prox=(sel[i+1]?.km??r.distancia_km)-c.km;if(c.preco!=null){custo+=c.preco*prox;litros+=prox}});
  const medio=litros?custo/litros:null;
+ const avs=avisosPendentes(r,sel);
  let comPreco=false;try{comPreco=localStorage.getItem("agtlog-rota-preco")==="1"}catch(e){}
  const linhas=ROTA_CAND.map(c=>{const on=ROTA_MARC.has(c.d.id),i=sel.indexOf(c);return `<tr class="${on?"ro-on":""}"><td><input type="checkbox" data-rc="${c.d.id}" ${on?"checked":""} ${c.fixo?"disabled title=\"Posto obrigatório desta rota\"":""} aria-label="Usar ${esc(c.d.nome)}"></td><td class="n">${on?`<b>${i+1}º</b>`:""}</td><td class="n">${c.km} km</td><td>${esc(c.d.nome)}${c.fixo?' <span class="pill aprov">Obrigatório</span>':""}<br><span class="old">${esc(c.d.cidade||"")}${c.d.uf?" - "+esc(c.d.uf):""}${c.desvio>2?` · ${c.desvio} km da estrada`:""}${c.d.local_fonte==="cidade"?" · posição da cidade":""}</span></td><td class="n">${c.preco!=null?`R$ ${f(c.preco)}`:'<span class="av">sem preço</span>'}${c.precoEm?`<br><span class="old" style="font-size:11px">aprov. ${fmtSP(c.precoEm)}</span>`:""}${c.antigo?'<br><span class="av">preço antigo</span>':""}</td></tr>`}).join("");
  box.innerHTML=`
@@ -145,6 +175,7 @@ function rotaDetalhe(novaSugestao){
   <span>Preço médio no trajeto<b>${medio!=null?"R$ "+f(medio):"—"}</b></span>
  </div>
  ${r.fonte_caminho==="reta"?`<p class="nota ro-alerta">O caminho pela estrada não pôde ser calculado e foi usada uma linha reta entre as cidades. Clique em "Editar rota" e salve de novo para tentar outra vez.</p>`:""}
+ ${avs.length?`<div class="nota ro-alerta ro-pend"><b>${avs.length===1?"1 posto no caminho tem":avs.length+" postos no caminho têm"} preço aguardando aprovação mais barato que os aprovados desta rota.</b> ${avs.length===1?"Ele não entra":"Eles não entram"} na rota até o gerente aprovar. Avise o gerente.<ul>${avs.map(a=>`<li>${esc(a.d.nome)} · ${esc(a.d.cidade||"")}${a.d.uf?" - "+esc(a.d.uf):""} · km ${a.km}: <b>R$ ${f(a.valor)}</b> aguardando${a.aprovado!=null?` (aprovado: R$ ${f(a.aprovado)})`:""}</li>`).join("")}</ul><button class="btn sm secondary" id="rotaAvisoGer">Copiar aviso para o gerente</button></div>`:""}
  ${longo?`<p class="nota ro-alerta">Atenção: ${longo===1?"há 1 trecho":"há "+longo+" trechos"} com mais de ${r.km_max} km sem abastecer. Marque outro posto ou aumente o limite da rota.</p>`:""}
  ${!ROTA_CAND.length?`<p class="nota ro-alerta">Nenhum posto com preço de ${NM[r.produto]} aprovado nos últimos ${r.dias_preco} dias fica a até ${r.desvio_km} km desta rota.</p>`:""}
  <div class="ro-grid">
@@ -159,6 +190,7 @@ function rotaDetalhe(novaSugestao){
  document.querySelectorAll("[data-rc]").forEach(ch=>ch.onchange=()=>{ch.checked?ROTA_MARC.add(ch.dataset.rc):ROTA_MARC.delete(ch.dataset.rc);rotaDetalhe(false)});
  $("rotaComPreco").onchange=e=>{try{localStorage.setItem("agtlog-rota-preco",e.target.checked?"1":"0")}catch(x){}rotaDetalhe(false)};
  $("rotaCopiar").onclick=async e=>{const b=e.currentTarget,v=$("rotaMsg").value;try{await navigator.clipboard.writeText(v);b.textContent="Copiada!"}catch{$("rotaMsg").select();document.execCommand("copy");b.textContent="Copiada!"}setTimeout(()=>b.textContent="Copiar mensagem",1500)};
+ if(avs.length)$("rotaAvisoGer").onclick=async e=>{const b=e.currentTarget,v=textoAvisoGerente(r,avs,sel);try{await navigator.clipboard.writeText(v)}catch{}b.textContent="Copiado! Cole no WhatsApp do gerente";setTimeout(()=>b.textContent="Copiar aviso para o gerente",2500)};
  $("rotaEditar").onclick=()=>rotaEditor(r);
  $("rotaRefazer").onclick=()=>rotaDetalhe(true);
  $("rotaIA").onclick=()=>rotaComIA(r);
@@ -270,5 +302,5 @@ window.coordsDeTexto=function(t){
 window.rotasCarregar=rotasCarregar;
 window.rotasRedesenhar=()=>{if(!$("v-rotas").hidden&&ROTA_SEL)rotaDetalhe(false)};
 // para testes
-window.__rotas={km,candidatos,sugerir,mensagem,reamostrar,retaEntre};
+window.__rotas={km,candidatos,sugerir,mensagem,reamostrar,retaEntre,avisosPendentes,textoAvisoGerente};
 })();
