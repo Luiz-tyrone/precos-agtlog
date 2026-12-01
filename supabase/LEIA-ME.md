@@ -15,7 +15,7 @@ Projeto: `wuzmcqvlcqisvhwapjgu` (organização **agt**)
 | Tela | Acesso | O que usa |
 |------|--------|-----------|
 | `posto.html` | sem login, pelo link com token | RPCs `carregar_tela` e `enviar_precos` |
-| `index.html` | com login (equipe AGT) | tabelas `postos`, `precos`, `responsaveis`, `cfa_exportacoes`; views `ultimo_preco`, `avisos_precos_painel`, `cfa_precos_pendentes`; RPCs `meu_perfil`, `liberar_edicao_*`, `marcar_*_visualizado(s)`, `gerar_exportacao_cfa`; Realtime na tabela `precos` |
+| `index.html` | com login (equipe AGT) | tabelas `postos`, `precos`, `responsaveis`, `cfa_exportacoes`, `rotas`, `municipios`; Edge Function `rotas-ia`; views `ultimo_preco`, `avisos_precos_painel`, `cfa_precos_pendentes`; RPCs `meu_perfil`, `liberar_edicao_*`, `marcar_*_visualizado(s)`, `gerar_exportacao_cfa`; Realtime na tabela `precos` |
 
 ## Atualização em tempo real do painel
 
@@ -32,6 +32,32 @@ Migração `20261118122229_realtime_precos`: liga o Supabase Realtime na tabela 
 - Para conferir: com o painel aberto, a consulta
   `select count(*) from realtime.subscription where entity = 'public.precos'::regclass`
   deve devolver 1 ou mais.
+
+## Rotas (desde 01/12/2026)
+
+Migração `20261201190000_rotas` (o número final é o que o Supabase devolver em `list_migrations`).
+
+- `municipios`: as 5.571 cidades do IBGE com latitude e longitude (fonte:
+  github.com/kelvins/municipios-brasileiros; cópia em `supabase/dados/municipios.csv`).
+  Carregada à parte, em lotes de `insert`.
+- `postos` ganhou `maps_url`, `latitude`, `longitude` e `local_fonte`:
+  - `local_fonte = 'cidade'`: posição do centro da cidade, preenchida pelo gatilho
+    `postos_preencher_local` a partir de `cidade` + `uf` (função `localizar_cidade`, que ignora acentos
+    e tenta também o texto antes de "/", "-" ou ",").
+  - `local_fonte = 'manual'`: posição exata informada no cadastro do posto. O gatilho não mexe.
+  - `null`: cidade não reconhecida. O posto não entra nas rotas até corrigir.
+- `rotas`: nome, link do Maps, cidades em ordem (`paradas`), combustível, `km_max` entre
+  abastecimentos, `desvio_km` (distância máxima da estrada), `dias_preco` (idade máxima do preço
+  aprovado), `postos_fixos` (sempre entram) e o caminho pela estrada (`geometria`, um ponto a cada
+  ~2 km, calculado no navegador pelo OSRM público, gratuito e sem chave). `fonte_caminho = 'reta'`
+  quando o OSRM falhou e foi usada linha reta. Excluir = `ativo = false`.
+- A escolha dos postos é feita na tela (`rotas.js`): candidatos a até `desvio_km` da estrada, com
+  preço aprovado recente, e a combinação que minimiza preço × km sem passar de `km_max`.
+- **IA:** Edge Function `rotas-ia` (Claude Haiku 5.5, só admin e gerente, com o token do usuário).
+  Recebe os candidatos, busca no banco o último preço aprovado, a faixa dos últimos 30 dias e o
+  preço aguardando aprovação, e devolve os postos escolhidos com justificativa e alertas. A função
+  confere a resposta (postos válidos, obrigatórios, limite de km). Precisa do segredo
+  `ANTHROPIC_API_KEY` em Edge Functions → Secrets.
 
 ## Aprovação de preços (perfil Gerente)
 

@@ -492,3 +492,9 @@ create trigger trg_processar_aviso_aumento_preco
 
 -- O painel recebe INSERT/UPDATE de precos na hora (respeitando o RLS).
 alter publication supabase_realtime add table public.precos;
+
+-- ---------------------------------------------------------------------
+-- ROTAS (migração 20261201190000_rotas, 01/12/2026)
+-- Tabelas municipios e rotas; campos maps_url, latitude, longitude e
+-- local_fonte em postos; gatilho postos_preencher_local. Ver a migração.
+-- ---------------------------------------------------------------------
