@@ -35,7 +35,8 @@ Migração `20261118122229_realtime_precos`: liga o Supabase Realtime na tabela 
 
 ## Rotas (desde 01/12/2026)
 
-Migração `20261201190000_rotas` (o número final é o que o Supabase devolver em `list_migrations`).
+Migração `20261201190000_rotas`, aplicada em 01/12/2026 pelo **SQL Editor** do Supabase (o conector
+estava instável), por isso ela não aparece em `list_migrations`.
 
 - `municipios`: as 5.571 cidades do IBGE com latitude e longitude (fonte:
   github.com/kelvins/municipios-brasileiros; cópia em `supabase/dados/municipios.csv`).
@@ -58,6 +59,10 @@ Migração `20261201190000_rotas` (o número final é o que o Supabase devolver 
   preço aguardando aprovação, e devolve os postos escolhidos com justificativa e alertas. A função
   confere a resposta (postos válidos, obrigatórios, limite de km). Precisa do segredo
   `ANTHROPIC_API_KEY` em Edge Functions → Secrets.
+
+Situação em 01/12/2026, depois de aplicar: 5.571 cidades; 86 de 113 postos com posição. Os 27 sem
+posição têm a cidade escrita de um jeito que não bate com o IBGE (ex.: "Jaboatão Dos Guarapes",
+"Região de Minas", "São Luis" sem UF).
 
 ## Aprovação de preços (perfil Gerente)
 

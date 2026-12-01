@@ -1,3 +1,5 @@
+-- Aplicada em 01/12/2026 pelo SQL Editor do Supabase (o conector estava instável),
+-- por isso NÃO aparece em list_migrations. Cidades carregadas em 2 lotes pelo editor.
 -- =====================================================================
 -- Função "Rotas": localização dos postos, lista de municípios e rotas fixas
 -- =====================================================================
@@ -31,6 +33,7 @@ create table if not exists public.municipios (
 );
 create index if not exists municipios_busca_idx on public.municipios (nome_busca, uf);
 alter table public.municipios enable row level security;
+drop policy if exists "equipe le municipios" on public.municipios;
 create policy "equipe le municipios" on public.municipios
   as permissive for select to authenticated using (true);
 
@@ -108,6 +111,7 @@ create table if not exists public.rotas (
   atualizado_em  timestamptz not null default now()
 );
 alter table public.rotas enable row level security;
+drop policy if exists "equipe acessa tudo" on public.rotas;
 create policy "equipe acessa tudo" on public.rotas
   as permissive for all to authenticated using (true) with check (true);
 
@@ -118,5 +122,6 @@ drop trigger if exists rotas_atualizado_em on public.rotas;
 create trigger rotas_atualizado_em before update on public.rotas
   for each row execute function public.rotas_atualizado_em();
 
--- Depois de carregar os municípios, preencher a posição dos postos que já existem:
+-- Depois de carregar os municípios (supabase/dados/municipios.csv), preencher a posição
+-- dos postos que já existem (só mexe nos campos novos):
 --   update public.postos set local_fonte = null where local_fonte is distinct from 'manual';
