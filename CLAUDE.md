@@ -13,6 +13,7 @@ Memória do projeto para as próximas sessões. Atualizado em 18/11/2026.
 - Site estático, sem build:
   - `index.html`: painel da equipe, com login;
   - `posto.html`: tela do responsável do posto, sem login, acessada por um link com token;
+  - `rotas.js`: aba Rotas do painel;
   - `config.js`: URL e chave pública do Supabase;
   - `logo.png`.
 - Banco: Supabase, projeto **`wuzmcqvlcqisvhwapjgu`** (nome `precos-agtlog`, organização agt).
@@ -29,6 +30,16 @@ Memória do projeto para as próximas sessões. Atualizado em 18/11/2026.
     - Com filtro, "Aprovar tudo" vira "Aprovar os N filtrados" e chama `decidir_envios` só com os ids visíveis.
     - Sem filtro, continua chamando `aprovar_todos_envios`.
     - Ao lado da cidade há uma pesquisa (`aprovBusca`) por posto, cidade, UF ou responsável, que ignora acentos. Ela também conta como filtro.
+
+## Rotas (desde 01/12/2026)
+- Aba "Rotas" no painel, só admin e gerente. Código em `rotas.js`; IA na Edge Function `supabase/functions/rotas-ia`.
+- O gestor cadastra cidades em ordem; o caminho vem do OSRM público (sem chave) e fica salvo em `rotas.geometria`.
+- Mensagem no formato do usuário: `ROTA - NOME`, link, `ABASTECIMENTO ⛽👇🏽`, `N ABASTECIMENTO: CIDADE - UF ( POSTO - link )`.
+- Link do posto: `postos.maps_url`; sem ele, link de busca do Google Maps com nome + cidade.
+- Rota sem caminho salvo (criada pelo SQL) calcula o caminho sozinha ao ser aberta no painel. O OSRM e o Supabase não respondem do ambiente de nuvem do Claude: para testar, use o Playwright com o OSRM simulado.
+- Posto sem preço aprovado não entra na rota. Se tiver preço aguardando mais barato que os aprovados da rota, a tela avisa o gestor para falar com o gerente.
+- Google Maps (desde 01/12): Edge Function `google-maps` com o segredo `GOOGLE_MAPS_API_KEY` (conta pessoal do usuário, para teste). Localiza postos (posição exata e link) e calcula o caminho da rota; sem a chave, a tela cai no OSRM.
+- Detalhes no `supabase/LEIA-ME.md`.
 
 ## Perfis de usuário (tabela `usuarios_permissoes`: user_id, perfil, ativo)
 | Perfil | Pode |

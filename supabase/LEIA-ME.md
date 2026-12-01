@@ -15,7 +15,7 @@ Projeto: `wuzmcqvlcqisvhwapjgu` (organização **agt**)
 | Tela | Acesso | O que usa |
 |------|--------|-----------|
 | `posto.html` | sem login, pelo link com token | RPCs `carregar_tela` e `enviar_precos` |
-| `index.html` | com login (equipe AGT) | tabelas `postos`, `precos`, `responsaveis`, `cfa_exportacoes`; views `ultimo_preco`, `avisos_precos_painel`, `cfa_precos_pendentes`; RPCs `meu_perfil`, `liberar_edicao_*`, `marcar_*_visualizado(s)`, `gerar_exportacao_cfa`; Realtime na tabela `precos` |
+| `index.html` | com login (equipe AGT) | tabelas `postos`, `precos`, `responsaveis`, `cfa_exportacoes`, `rotas`, `municipios`; Edge Function `rotas-ia`; views `ultimo_preco`, `avisos_precos_painel`, `cfa_precos_pendentes`; RPCs `meu_perfil`, `liberar_edicao_*`, `marcar_*_visualizado(s)`, `gerar_exportacao_cfa`; Realtime na tabela `precos` |
 
 ## Atualização em tempo real do painel
 
@@ -32,6 +32,55 @@ Migração `20261118122229_realtime_precos`: liga o Supabase Realtime na tabela 
 - Para conferir: com o painel aberto, a consulta
   `select count(*) from realtime.subscription where entity = 'public.precos'::regclass`
   deve devolver 1 ou mais.
+
+## Rotas (desde 01/12/2026)
+
+Migração `20261201190000_rotas`, aplicada em 01/12/2026 pelo **SQL Editor** do Supabase (o conector
+estava instável), por isso ela não aparece em `list_migrations`.
+
+- `municipios`: as 5.571 cidades do IBGE com latitude e longitude (fonte:
+  github.com/kelvins/municipios-brasileiros; cópia em `supabase/dados/municipios.csv`).
+  Carregada à parte, em lotes de `insert`.
+- `postos` ganhou `maps_url`, `latitude`, `longitude` e `local_fonte`:
+  - `local_fonte = 'cidade'`: posição do centro da cidade, preenchida pelo gatilho
+    `postos_preencher_local` a partir de `cidade` + `uf` (função `localizar_cidade`, que ignora acentos
+    e tenta também o texto antes de "/", "-" ou ",").
+  - `local_fonte = 'manual'`: posição exata informada no cadastro do posto. O gatilho não mexe.
+  - `null`: cidade não reconhecida. O posto não entra nas rotas até corrigir.
+- `rotas`: nome, link do Maps, cidades em ordem (`paradas`), combustível, `km_max` entre
+  abastecimentos, `desvio_km` (distância máxima da estrada), `dias_preco` (idade máxima do preço
+  aprovado), `postos_fixos` (sempre entram) e o caminho pela estrada (`geometria`, um ponto a cada
+  ~2 km, calculado no navegador pelo OSRM público, gratuito e sem chave). `fonte_caminho = 'reta'`
+  quando o OSRM falhou e foi usada linha reta. Excluir = `ativo = false`.
+  Rota sem `geometria` (ex.: criada direto no banco) tem o caminho calculado e salvo sozinho na
+  primeira vez que alguém a abre na aba Rotas.
+- A escolha dos postos é feita na tela (`rotas.js`): candidatos a até `desvio_km` da estrada, com
+  preço aprovado recente, e a combinação que minimiza preço × km sem passar de `km_max`.
+  Posto sem preço aprovado fica fora (regra do usuário, 01/12), salvo se for obrigatório da rota.
+- Aviso de preço aguardando: a tela lê `precos` com `status = 'aguardando'` (o mais recente de cada
+  posto/produto). Se um posto a até `desvio_km` da estrada tem preço aguardando mais barato que o
+  posto aprovado mais caro escolhido na rota (e mais barato que o aprovado dele, se tiver), aparece um
+  aviso com o botão "Copiar aviso para o gerente".
+- **IA:** Edge Function `rotas-ia` (Claude Haiku 5.5, só admin e gerente, com o token do usuário).
+  Recebe os candidatos, busca no banco o último preço aprovado, a faixa dos últimos 30 dias e o
+  preço aguardando aprovação, e devolve os postos escolhidos com justificativa e alertas. A função
+  confere a resposta (postos válidos, obrigatórios, limite de km). Precisa do segredo
+  `ANTHROPIC_API_KEY` em Edge Functions → Secrets.
+- **Google Maps:** Edge Function `google-maps` (só admin e gerente; segredo `GOOGLE_MAPS_API_KEY`, da conta
+  pessoal do Luiz por enquanto, restrita a Places API (New) e Routes API).
+  - `buscar_posto`: Text Search (Pro, 5.000 grátis/mês). A tela "📍 Localizar postos no Google" (aba Rotas)
+    mostra o resultado, marca sozinho o que é posto a até 40 km da cidade do cadastro, e o gestor salva.
+    Salvar grava só `maps_url`, `latitude`, `longitude` e `local_fonte = 'manual'` do posto.
+  - `caminho`: Compute Routes (Essentials, 10.000 grátis/mês). O caminho da rota tenta o Google primeiro
+    (`fonte_caminho = 'google'`), depois o OSRM, depois a linha reta.
+
+Situação em 01/12/2026, depois de aplicar: 5.571 cidades; 86 de 113 postos com posição. Os 27 sem
+posição têm a cidade escrita de um jeito que não bate com o IBGE (ex.: "Jaboatão Dos Guarapes",
+"Região de Minas", "São Luis" sem UF).
+
+Rota de teste criada direto no banco em 01/12/2026 (id `8b628496-ff58-4190-bc95-572c4ee4fde3`), a partir
+do exemplo do usuário: Piracanjuba → Bela Vista de Goiás → Uruaçu → Floriano → Teresina → Picos, S-10,
+`km_max` 1200 (autonomia indicada na análise das rotas dos gestores), Posto Agt Log (Uruaçu) como obrigatório.
 
 ## Aprovação de preços (perfil Gerente)
 
