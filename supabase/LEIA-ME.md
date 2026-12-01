@@ -52,6 +52,8 @@ estava instável), por isso ela não aparece em `list_migrations`.
   aprovado), `postos_fixos` (sempre entram) e o caminho pela estrada (`geometria`, um ponto a cada
   ~2 km, calculado no navegador pelo OSRM público, gratuito e sem chave). `fonte_caminho = 'reta'`
   quando o OSRM falhou e foi usada linha reta. Excluir = `ativo = false`.
+  Rota sem `geometria` (ex.: criada direto no banco) tem o caminho calculado e salvo sozinho na
+  primeira vez que alguém a abre na aba Rotas.
 - A escolha dos postos é feita na tela (`rotas.js`): candidatos a até `desvio_km` da estrada, com
   preço aprovado recente, e a combinação que minimiza preço × km sem passar de `km_max`.
 - **IA:** Edge Function `rotas-ia` (Claude Haiku 5.5, só admin e gerente, com o token do usuário).
@@ -63,6 +65,10 @@ estava instável), por isso ela não aparece em `list_migrations`.
 Situação em 01/12/2026, depois de aplicar: 5.571 cidades; 86 de 113 postos com posição. Os 27 sem
 posição têm a cidade escrita de um jeito que não bate com o IBGE (ex.: "Jaboatão Dos Guarapes",
 "Região de Minas", "São Luis" sem UF).
+
+Rota de teste criada direto no banco em 01/12/2026 (id `8b628496-ff58-4190-bc95-572c4ee4fde3`), a partir
+do exemplo do usuário: Piracanjuba → Bela Vista de Goiás → Uruaçu → Floriano → Teresina → Picos, S-10,
+`km_max` 1000 (provisório), Posto Agt Log (Uruaçu) como obrigatório.
 
 ## Aprovação de preços (perfil Gerente)
 

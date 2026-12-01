@@ -116,6 +116,7 @@ function rotasLista(){
 function rotaDetalhe(novaSugestao){
  const r=ROTAS.find(x=>x.id===ROTA_SEL),box=$("rotaDet");
  if(!r){box.innerHTML="";return}
+ if(!(r.geometria?.length>1)){caminhoAutomatico(r,box);return}
  ROTA_CAND=candidatos(r);
  if(novaSugestao){ROTA_MARC=sugerir(r,ROTA_CAND);ROTA_IA=null}
  const ia=ROTA_IA&&ROTA_IA.rota===r.id?ROTA_IA:null;
@@ -161,6 +162,25 @@ function rotaDetalhe(novaSugestao){
  $("rotaEditar").onclick=()=>rotaEditor(r);
  $("rotaRefazer").onclick=()=>rotaDetalhe(true);
  $("rotaIA").onclick=()=>rotaComIA(r);
+}
+// rota cadastrada sem caminho (ex.: criada direto no banco): calcula ao abrir e salva
+const CALCULANDO=new Set();
+async function caminhoAutomatico(r,box){
+ box.innerHTML=`<div class="ro-head"><div><h2>${esc(r.nome)}</h2><p class="old">Calculando o caminho pela estrada… isso leva alguns segundos e só acontece uma vez.</p></div></div>`;
+ if(CALCULANDO.has(r.id))return;CALCULANDO.add(r.id);
+ try{
+  if((r.paradas||[]).length<2)throw new Error("a rota precisa de pelo menos 2 cidades");
+  const c=await calcularCaminho(r.paradas);
+  const {data,error}=await sb.from("rotas").update(c).eq("id",r.id).select().single();
+  if(error)throw error;
+  Object.assign(r,data);
+ }catch(e){
+  if(ROTA_SEL===r.id)box.innerHTML=`<p class="erro">Não foi possível calcular o caminho: ${esc(e.message||e)}. Clique em "Editar rota" e salve para tentar de novo.</p><button class="btn sm secondary" id="rotaEditar">Editar rota</button>`;
+  const b=$("rotaEditar");if(b)b.onclick=()=>rotaEditor(r);
+  CALCULANDO.delete(r.id);return;
+ }
+ CALCULANDO.delete(r.id);
+ rotasLista();if(ROTA_SEL===r.id)rotaDetalhe(true);
 }
 async function rotaComIA(r){
  const pedido=$("rotaPedido").value.trim(),sugestao=[...sugerir(r,ROTA_CAND)];
